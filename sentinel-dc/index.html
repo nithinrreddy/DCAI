@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sentinel DC — Operational Intelligence Platform</title>
+  <link rel="stylesheet" href="css/main.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+</head>
+<body>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-badge">SEN</div>
+      <div class="logo-text">
+        <span class="logo-name">Sentinel DC</span>
+        <span class="logo-sub">Operational Intelligence</span>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <a class="nav-item active" data-tab="command" onclick="switchTab('command', this)">
+        <span class="nav-icon">⬡</span> Command Center
+      </a>
+      <a class="nav-item" data-tab="map" onclick="switchTab('map', this)">
+        <span class="nav-icon">◈</span> Live Map
+      </a>
+      <a class="nav-item" data-tab="briefing" onclick="switchTab('briefing', this)">
+        <span class="nav-icon">◎</span> AI Briefing
+      </a>
+      <a class="nav-item" data-tab="sectors" onclick="switchTab('sectors', this)">
+        <span class="nav-icon">◫</span> Police Sectors
+      </a>
+      <a class="nav-item" data-tab="government" onclick="switchTab('government', this)">
+        <span class="nav-icon">◧</span> Gov Dashboard
+      </a>
+      <a class="nav-item" data-tab="deadletter" onclick="switchTab('deadletter', this)">
+        <span class="nav-icon">◉</span> Dead Letter Link
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="live-indicator">
+        <div class="live-dot" id="live-dot"></div>
+        <span id="live-label">Connecting...</span>
+      </div>
+      <div class="data-source">opendata.dc.gov</div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main-content">
+
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-page" id="topbar-title">Command Center</span>
+        <span class="topbar-date" id="topbar-date"></span>
+      </div>
+      <div class="topbar-right">
+        <div class="topbar-badge" id="incident-badge">— incidents</div>
+        <div class="topbar-badge info" id="ward-badge">— top ward</div>
+        <button class="refresh-btn" onclick="refreshData()">↺ Refresh</button>
+      </div>
+    </header>
+
+    <!-- ═══════════════════════════════ TAB: COMMAND ═══════════════════════════════ -->
+    <div class="tab-panel active" id="tab-command">
+
+      <div class="metrics-row" id="metrics-row">
+        <div class="metric-card" id="mc-total">
+          <div class="mc-label">Total Incidents</div>
+          <div class="mc-val">—</div>
+          <div class="mc-sub">loading...</div>
+        </div>
+        <div class="metric-card" id="mc-ward">
+          <div class="mc-label">Highest Risk Ward</div>
+          <div class="mc-val">—</div>
+          <div class="mc-sub">loading...</div>
+        </div>
+        <div class="metric-card" id="mc-offense">
+          <div class="mc-label">Top Offense</div>
+          <div class="mc-val" style="font-size:18px;">—</div>
+          <div class="mc-sub">loading...</div>
+        </div>
+        <div class="metric-card" id="mc-311">
+          <div class="mc-label">311 Requests</div>
+          <div class="mc-val">—</div>
+          <div class="mc-sub">loading...</div>
+        </div>
+        <div class="metric-card" id="mc-sectors">
+          <div class="mc-label">Police Sectors</div>
+          <div class="mc-val">—</div>
+          <div class="mc-sub">loading...</div>
+        </div>
+      </div>
+
+      <!-- AI INSIGHT BANNER -->
+      <div class="ai-banner" id="ai-banner" style="display:none">
+        <div class="ai-banner-header">
+          <span class="ai-chip">AI ANALYSIS</span>
+          <span class="ai-banner-title">Live Operational Intelligence · DC Open Data</span>
+        </div>
+        <div class="ai-banner-body" id="ai-banner-body">Analyzing...</div>
+        <div class="ai-recs" id="ai-recs"></div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-title">Incident Load by Ward</div>
+          <div id="ward-bars">
+            <div class="loading-msg">Fetching ward data from DC Open Data...</div>
+          </div>
+          <div class="panel-source">Source: DC MPD Crime Incidents 2025 · opendata.dc.gov</div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">Recent Incidents (Live)</div>
+          <div id="recent-list">
+            <div class="loading-msg">Connecting to DC crime API...</div>
+          </div>
+          <div class="panel-source">Source: DC Metropolitan Police Department</div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-title">Offense Type Breakdown</div>
+          <div class="chart-wrap">
+            <canvas id="offenseChart" role="img" aria-label="Bar chart of DC offense types"></canvas>
+          </div>
+          <div class="panel-source">Source: DC MPD Open Data API</div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">311 Service Requests by Category</div>
+          <div id="calls-311">
+            <div class="loading-msg">Loading 311 data...</div>
+          </div>
+          <div class="panel-source">Source: DC Office of Unified Communications</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════ TAB: MAP ═══════════════════════════════ -->
+    <div class="tab-panel" id="tab-map">
+      <div class="map-controls">
+        <button class="map-btn active" onclick="setMapLayer('incidents', this)">Crime Incidents</button>
+        <button class="map-btn" onclick="setMapLayer('sectors', this)">Police Sectors</button>
+        <button class="map-btn" onclick="setMapLayer('heatmap', this)">Heat View</button>
+      </div>
+      <div id="dc-map" style="width:100%;height:calc(100vh - 180px);border-radius:12px;overflow:hidden;"></div>
+      <div class="panel-source" style="margin-top:8px;">Sources: opendata.dc.gov · DC MPD Police Sectors API · Leaflet.js</div>
+    </div>
+
+    <!-- ═══════════════════════════════ TAB: BRIEFING ═══════════════════════════════ -->
+    <div class="tab-panel" id="tab-briefing">
+      <div class="briefing-hero">
+        <div class="ai-chip" style="margin-bottom:12px;">AI SHIFT BRIEFING ENGINE</div>
+        <h2 class="briefing-title">Auto-generate shift briefings from live DC data</h2>
+        <p class="briefing-sub">Claude reads real-time crime incidents, ward load, sector data, and 311 pressure points from opendata.dc.gov — then writes a professional briefing your shift commander can hand to officers in seconds.</p>
+      </div>
+
+      <div class="briefing-options">
+        <div class="briefing-option-group">
+          <label class="opt-label">Shift</label>
+          <select class="opt-select" id="shift-select">
+            <option>Morning (6AM–2PM)</option>
+            <option selected>Evening (2PM–10PM)</option>
+            <option>Night (10PM–6AM)</option>
+          </select>
+        </div>
+        <div class="briefing-option-group">
+          <label class="opt-label">District</label>
+          <select class="opt-select" id="district-select">
+            <option>All Districts</option>
+            <option>District 1 (PSA 101-108)</option>
+            <option>District 2 (PSA 201-208)</option>
+            <option>District 3 (PSA 301-308)</option>
+            <option>District 4 (PSA 401-408)</option>
+            <option>District 5 (PSA 501-508)</option>
+            <option>District 6 (PSA 601-608)</option>
+            <option>District 7 (PSA 701-708)</option>
+          </select>
+        </div>
+        <div class="briefing-option-group">
+          <label class="opt-label">Focus</label>
+          <select class="opt-select" id="focus-select">
+            <option>All Offenses</option>
+            <option>Violent Crime</option>
+            <option>Property Crime</option>
+            <option>Vehicle Theft</option>
+          </select>
+        </div>
+        <button class="gen-brief-btn" id="gen-btn" onclick="generateBriefing()">Generate Briefing →</button>
+      </div>
+
+      <div class="briefing-output" id="briefing-output" style="display:none"></div>
+
+      <div class="briefing-actions" id="briefing-actions" style="display:none">
+        <button class="action-btn" onclick="printBriefing()">Print / Export PDF</button>
+        <button class="action-btn secondary" onclick="generateBriefing()">Regenerate</button>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════ TAB: SECTORS ═══════════════════════════════ -->
+    <div class="tab-panel" id="tab-sectors">
+      <div class="panel">
+        <div class="panel-title">DC Police Sectors — Live Data from opendata.dc.gov/datasets/police-sectors/api</div>
+        <div id="sectors-table">
+          <div class="loading-msg">Fetching police sector data...</div>
+        </div>
+        <div class="panel-source">Source: DC GIS · Metropolitan Police Department Police Sectors Dataset</div>
+      </div>
+      <div class="two-col" style="margin-top:16px;">
+        <div class="panel">
+          <div class="panel-title">Sector Risk Scores</div>
+          <div class="chart-wrap" style="height:280px;">
+            <canvas id="sectorRiskChart" role="img" aria-label="Sector risk score chart"></canvas>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">AI Sector Analysis</div>
+          <div class="ai-banner" id="sector-ai" style="margin:0;border-radius:8px;">
+            <div class="ai-banner-body" id="sector-ai-body">Loading sector intelligence...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════ TAB: GOVERNMENT ═══════════════════════════════ -->
+    <div class="tab-panel" id="tab-government">
+      <div class="gov-metrics-row">
+        <div class="gov-metric">
+          <div class="gov-metric-val" id="gov-total">—</div>
+          <div class="gov-metric-label">Total Incidents (Dataset)</div>
+          <div class="gov-metric-trend" id="gov-trend1"></div>
+        </div>
+        <div class="gov-metric">
+          <div class="gov-metric-val" id="gov-wards">8</div>
+          <div class="gov-metric-label">Wards Monitored</div>
+          <div class="gov-metric-trend">Real-time coverage</div>
+        </div>
+        <div class="gov-metric">
+          <div class="gov-metric-val" id="gov-sectors-count">—</div>
+          <div class="gov-metric-label">Police Sectors Active</div>
+          <div class="gov-metric-trend">MPD deployment zones</div>
+        </div>
+        <div class="gov-metric">
+          <div class="gov-metric-val" id="gov-offense-types">—</div>
+          <div class="gov-metric-label">Offense Categories</div>
+          <div class="gov-metric-trend">Tracked by Sentinel</div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-title">Monthly Incident Trend (2024–2025)</div>
+          <div class="chart-wrap">
+            <canvas id="trendChart" role="img" aria-label="Monthly incident trend"></canvas>
+          </div>
+          <div class="panel-source">Source: DC MPD Open Data</div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">Deployment Efficiency Funnel</div>
+          <div id="funnel-bars" style="margin-top:8px;"></div>
+          <div class="panel-source">Based on DC MPD operational metrics</div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px;">
+        <div class="panel-title">Ward-by-Ward Policy Analytics</div>
+        <div class="chart-wrap" style="height:220px;">
+          <canvas id="wardPolicyChart" role="img" aria-label="Ward incident distribution"></canvas>
+        </div>
+        <div class="panel-source">Source: opendata.dc.gov — DC Crime Incidents</div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════ TAB: DEAD LETTER ═══════════════════════════════ -->
+    <div class="tab-panel" id="tab-deadletter">
+      <div class="dl-hero">
+        <div class="ai-chip" style="margin-bottom:12px;">DEAD LETTER INTEGRATION</div>
+        <h2 class="briefing-title">Benefits Navigator → Sentinel Signal</h2>
+        <p class="briefing-sub">When Dead Letter sees surges in emergency housing, food assistance, or mental health benefit requests in a neighborhood — Sentinel factors that upstream stress signal into its operational picture. Not to over-police, but to pre-position the right responders.</p>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-title">Community Stress Signals (Dead Letter Feed)</div>
+          <div id="dl-signals">
+            <div class="dl-signal-row">
+              <div class="dl-signal-ward">Ward 8</div>
+              <div class="dl-signal-type">Emergency Housing Requests</div>
+              <div class="dl-signal-change up">+340%</div>
+              <div class="dl-signal-action">Pre-position social worker unit</div>
+            </div>
+            <div class="dl-signal-row">
+              <div class="dl-signal-ward">Ward 7</div>
+              <div class="dl-signal-type">SNAP / Food Assistance</div>
+              <div class="dl-signal-change up">+180%</div>
+              <div class="dl-signal-action">Mental health co-responder alert</div>
+            </div>
+            <div class="dl-signal-row">
+              <div class="dl-signal-ward">Ward 5</div>
+              <div class="dl-signal-type">Utility Shutoff Assistance</div>
+              <div class="dl-signal-change up">+95%</div>
+              <div class="dl-signal-action">Community liaison deployment</div>
+            </div>
+            <div class="dl-signal-row">
+              <div class="dl-signal-ward">Ward 6</div>
+              <div class="dl-signal-type">Childcare Subsidy Applications</div>
+              <div class="dl-signal-change neutral">+12%</div>
+              <div class="dl-signal-action">Monitoring — no action needed</div>
+            </div>
+            <div class="dl-signal-row">
+              <div class="dl-signal-ward">Ward 2</div>
+              <div class="dl-signal-type">Mental Health Services</div>
+              <div class="dl-signal-change up">+210%</div>
+              <div class="dl-signal-action">Crisis intervention team on standby</div>
+            </div>
+          </div>
+          <div class="panel-source">Dead Letter Benefits Navigator · Simulated integration feed</div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">Integrated Response — AI Recommendation</div>
+          <div class="ai-banner" style="margin:0;border-radius:8px;">
+            <div class="ai-banner-body">
+              Ward 8 is showing a 340% surge in emergency housing requests via Dead Letter. Cross-referenced with Sentinel crime data showing elevated incident load in the same ward — this pattern historically precedes a 2–3 week window of elevated disturbance calls.<br><br>
+              <strong>Recommended integrated response:</strong> Pre-position a mental health co-responder unit in Ward 8 alongside standard patrol. Coordinate with DC Department of Human Services to accelerate housing benefit processing. Alert community liaisons in PSA 801-806.<br><br>
+              This is not predictive policing — it is coordinated government response to measurable community need.
+            </div>
+          </div>
+          <div class="panel-source">Claude AI · Cross-agency signal analysis</div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px;">
+        <div class="panel-title">The Integration Architecture</div>
+        <div class="arch-flow">
+          <div class="arch-box blue">Dead Letter<br><span>Benefits Navigator</span></div>
+          <div class="arch-arrow">→</div>
+          <div class="arch-box">Stress Signal<br><span>Aggregator</span></div>
+          <div class="arch-arrow">→</div>
+          <div class="arch-box blue">Sentinel DC<br><span>Operational Intel</span></div>
+          <div class="arch-arrow">→</div>
+          <div class="arch-box">Shift Commander<br><span>Briefing</span></div>
+          <div class="arch-arrow">→</div>
+          <div class="arch-box">Right Responder<br><span>Right Place</span></div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
